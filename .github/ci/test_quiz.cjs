@@ -13,7 +13,11 @@ const {chromium} = require('playwright-core');
     await page.setContent('<div id="questions"><div class="question" hidden><div class="questionText"><p>Choose a result</p><math></math></div><table class="choicesTable"><tr><td class="choiceLetter">A</td><td class="choiceText">Five</td></tr></table><input></div></div>');
     await page.evaluate(rules => {
       for (const rule of rules) for (const key of ['selector','blockSelector','ignoreSelector','keepSelector','rootsSelector']) {
-        if (rule[key]) document.querySelectorAll(rule[key]);
+        if (rule[key]) {
+          // KISS subscriptions prefix selectors with + (add) or - (remove) when merging rules.
+          const css = rule[key].replace(/(^|,)(\s*)[+-](?=[^\s])/g, '$1$2');
+          document.querySelectorAll(css);
+        }
       }
       window.scans=0;
       const panel = document.querySelector('.question');
