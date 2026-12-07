@@ -1,0 +1,30 @@
+name: Pull request validation
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: pr-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Install the fixture browser client
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pr-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+      - name: Validate subscription rules and Quiz visibility
+        shell: bash
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/pr-browser/node_modules"
+          export CHROME_EXECUTABLE="$(command -v google-chrome)"
+          node .github/ci/test_quiz.cjs
