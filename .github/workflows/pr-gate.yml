@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/pr-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
-      - name: Validate subscription rules and Quiz visibility
+      - name: Validate subscription rules, Quiz visibility, and Colab scope
         shell: bash
         run: |
           export NODE_PATH="$RUNNER_TEMP/pr-browser/node_modules"
