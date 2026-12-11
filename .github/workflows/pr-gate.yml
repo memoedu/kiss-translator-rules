@@ -28,3 +28,16 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/pr-browser/node_modules"
           export CHROME_EXECUTABLE="$(command -v google-chrome)"
           node .github/ci/test_quiz.cjs
+      - name: Verify Colab links through the KISS translation engine
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/kiss-translator-v2.2.8.zip"
+          curl --fail --silent --show-error --location --retry 2 --connect-timeout 15 --max-time 120 \
+            'https://github.com/fishjar/kiss-translator/releases/download/v2.2.8/kiss-translator_v2.2.8_userscript.zip' \
+            --output "$archive"
+          echo "22cb3bc9b10e2aba0de126f77e00d3d0b197d74b791ab31ef21e68ae4a3aa91c  $archive" | sha256sum --check
+          unzip -q "$archive" 'userscript/kiss-translator.user.js' -d "$RUNNER_TEMP/kiss-engine"
+          export NODE_PATH="$RUNNER_TEMP/pr-browser/node_modules"
+          export CHROME_EXECUTABLE="$(command -v google-chrome)"
+          export KISS_USERSCRIPT="$RUNNER_TEMP/kiss-engine/userscript/kiss-translator.user.js"
+          node .github/ci/test_colab_translation.cjs
