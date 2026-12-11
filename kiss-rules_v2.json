@@ -895,7 +895,6 @@
     "transOpen": "false",
     "transOnly": "true",
     "autoScan": "false",
-    "hasRichText": "false",
     "hasShadowroot": "false",
     "scanAll": "false",
     "isPlainText": "false",
