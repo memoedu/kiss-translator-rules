@@ -880,5 +880,27 @@
     "splitParagraph": "split_disable",
     "splitLength": 100,
     "highlightWords": "highlight_disable"
+  },
+  {
+    "pattern": "colab.research.google.com",
+    "enabled": true,
+    "selector": ".notebook-cell-list .cell.text .markdown :is(h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, figcaption, th, td, summary):not(:has(pre))",
+    "keepSelector": "code, a:has(code)",
+    "rootsSelector": "body",
+    "ignoreSelector": ".cell.code, .output, .monaco-editor, pre, iframe, textarea, input, select, button, [contenteditable]:not([contenteditable='false']), .notranslate, [translate='no'], math, .MathJax, mjx-container",
+    "apiSlug": "DeepSeek",
+    "fromLang": "auto",
+    "toLang": "zh-CN",
+    "textStyle": "style_none",
+    "transOpen": "false",
+    "transOnly": "true",
+    "autoScan": "false",
+    "hasRichText": "false",
+    "hasShadowroot": "false",
+    "scanAll": "false",
+    "isPlainText": "false",
+    "transTitle": "false",
+    "splitParagraph": "split_disable",
+    "highlightWords": "highlight_disable"
   }
 ]
