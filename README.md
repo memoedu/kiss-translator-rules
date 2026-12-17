@@ -40,7 +40,7 @@ Physics Graph 翻译课程内容容器、题目说明段落和小字号填写提
 
 Google Colab 只翻译笔记本中已渲染的 Markdown 正文，包括标题、段落、列表和表格。站点规则沿用 KISS 的全局富文本设置。启用富文本时，普通链接文字可以翻译，译文里的链接仍可打开原地址。代码单元格、运行输出、Markdown 编辑器和围栏代码块跳过扫描，行内代码按原文保留。刷新订阅后，重新加载已打开的 Colab 标签页以应用新规则。
 
-Codecademy 的 Jupyter Notebook 在独立的 `*.cc-propeller.cloud/notebooks/` 页面中加载。笔记本加载时自动翻译已渲染的 Markdown 题干和帮助说明，保留行内代码和链接，跳过工具栏、编辑器、代码单元格和输出。课程左栏继续使用原有翻译设置。
+Codecademy 的 Jupyter Notebook 在独立的 `*.cc-propeller.cloud/notebooks/` 页面中加载。笔记本继承全局翻译开关，等笔记本出现后点一次整页翻译，两栏就能一起切换。右栏只翻译已渲染的 Markdown 题干和帮助说明，保留行内代码和链接，跳过工具栏、编辑器、代码单元格和输出。
 
 ## 更新
 
