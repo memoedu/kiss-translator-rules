@@ -114,6 +114,56 @@ async function checkInlineMath(browser, rule) {
   await page.close();
 }
 
+async function checkJupyter(browser, rule) {
+  assert.ok(rule?.enabled && rule.transOpen === 'true', 'Late notebook frames must start translating on load');
+  const page = await browser.newPage();
+  const host = 'https://www.codecademy.com/exercises/fixture';
+  const notebookUrl = 'https://workspace-123.cc-propeller.cloud/notebooks/lesson.ipynb';
+  const html = `<!doctype html><html lang="en"><body>
+    <header><p>Notebook controls</p></header>
+    <div id="notebook-container">
+      <div class="cell text_cell rendered">
+        <div class="input_area"><div class="CodeMirror"><p>Original markdown source</p></div></div>
+        <div class="text_cell_render rendered_html">
+          <details><summary>Notebook help</summary><ol><li>Read the <a href="/help">notebook manual</a></li></ol></details>
+          <h4 id="example">A worked example<a class="anchor-link" href="#example">¶</a></h4>
+          <p id="instruction">Read the values <code>[5, 8]</code> using <code>model.data</code> and <code>group_id</code>.</p>
+          <pre><code>Original code block</code></pre>
+          <p>Read the equation <span class="MathJax">Original formula</span> to check the result.</p>
+        </div>
+      </div>
+      <div class="cell code_cell"><div class="CodeMirror"><p>Original code input</p></div>
+        <div class="output_area rendered_html"><p>Original output</p></div></div>
+    </div></body></html>`;
+  await page.route('**/*', route => {
+    const url = route.request().url();
+    if (url === host) return route.fulfill({ contentType: 'text/html', body: `<iframe width="860" height="650" src="${notebookUrl}"></iframe>` });
+    if (url === notebookUrl) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+    return route.abort();
+  });
+  await page.goto(host);
+  const frame = page.frame({ url: notebookUrl });
+  const protectedNodes = frame.locator('header, .input_area, pre, .MathJax, .code_cell');
+  const before = await protectedNodes.evaluateAll(nodes => nodes.map(node => node.outerHTML));
+  const prose = await startKiss(frame, [{ ...rule, apiSlug: 'Google', fromLang: 'en' }], '#instruction');
+  assert.deepEqual(await prose.locator('code').allTextContents(), ['[5, 8]', 'model.data', 'group_id']);
+  await frame.locator('summary').click();
+  const help = frame.locator('details li kiss-translator a');
+  await help.waitFor({ timeout: 12000 });
+  assert.equal(await help.getAttribute('href'), '/help');
+  assert.equal(await help.innerText(), '笔记本手册');
+  await frame.locator('h4 .kiss-translator-inner').filter({ hasText: '完整示例' }).waitFor({ timeout: 12000 });
+  assert.equal(await frame.locator('h4 .anchor-link').getAttribute('href'), '#example');
+  await frame.locator('.text_cell_render').evaluate(el => el.insertAdjacentHTML('beforeend',
+    '<p id="added" style="margin-top:900px">Read the next section after editing.</p>'));
+  await frame.locator('#added').scrollIntoViewIfNeeded();
+  await frame.locator('#added kiss-translator').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+  assert.deepEqual(await protectedNodes.evaluateAll(nodes => nodes.map(node => node.outerHTML)), before);
+  const requests = await frame.evaluate(() => window.fixtureRequests);
+  assert.ok(requests.every(text => !/Original|Notebook controls|group_id|model\.data|5, 8/.test(text)));
+  await page.close();
+}
+
 async function openFixture(browser) {
   const page = await browser.newPage();
   await page.route('**/*', route => route.request().url() === notebook
@@ -163,6 +213,8 @@ async function run() {
     assert.ok(requests.some(text => text.includes('notebook manual')));
     assert.ok(requests.every(text => !/Markdown code|Executable code|Original run output|notebook action|print\(value\)/.test(text)));
     console.log('KISS rendered linked Chinese prose and kept code, output, and toolbar intact.');
+    await checkJupyter(browser, rules.find(rule => rule.pattern === '*.cc-propeller.cloud/notebooks/'));
+    console.log('Embedded Jupyter instructions, help and new text translated with protected code and output.');
     await checkInlineMath(browser, rules.find(rule => rule.enabled && rule.pattern === 'www.mathacademy.com'));
     console.log('Inline MathJax stays with its sentence. Display math and answer controls are unchanged.');
   } finally {
