@@ -20,9 +20,9 @@ const fixture = `<!doctype html><html lang="en"><body>
   </div>
 </body></html>`;
 
-async function startKiss(page, rules, selector = '#prose') {
+async function installKiss(page, rules, transOpen) {
   // Run the released KISS userscript. The fixture supplies storage and simulates the provider response.
-  await page.evaluate(({ rules, subscription }) => {
+  await page.evaluate(({ rules, subscription, transOpen }) => {
     const requests = [];
     const values = new Map([
       ['KISS-Translator_setting_v2', JSON.stringify({
@@ -32,7 +32,7 @@ async function startKiss(page, rules, selector = '#prose') {
       })],
       ['KISS-Translator_rules_v2', JSON.stringify([{
         pattern: '*', enabled: true, apiSlug: 'Google', fromLang: 'en',
-        transOpen: 'true', transOnly: 'true', toLang: 'zh-CN',
+        transOpen, transOnly: 'true', toLang: 'zh-CN',
       }])],
       [`KISS-Translator_rulescache_${subscription}`, JSON.stringify(rules)],
       ['KISS-Translator_sync', JSON.stringify({ subRulesSyncAt: Date.now() })],
@@ -66,9 +66,12 @@ async function startKiss(page, rules, selector = '#prose') {
         return { abort() {} };
       },
     };
-  }, { rules, subscription });
+  }, { rules, subscription, transOpen });
   await page.addScriptTag({ path: process.env.KISS_USERSCRIPT });
+}
 
+async function startKiss(page, rules, selector = '#prose') {
+  await installKiss(page, rules, 'true');
   const translated = page.locator(selector + ' kiss-translator .kiss-translator-inner');
   await translated.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
   return translated;
@@ -115,7 +118,7 @@ async function checkInlineMath(browser, rule) {
 }
 
 async function checkJupyter(browser, rule) {
-  assert.ok(rule?.enabled && rule.transOpen === 'true', 'Late notebook frames must start translating on load');
+  assert.ok(rule?.enabled && rule.transOpen === '*', 'Parent and child must inherit the same translation switch');
   const page = await browser.newPage();
   const host = 'https://www.codecademy.com/exercises/fixture';
   const notebookUrl = 'https://workspace-123.cc-propeller.cloud/notebooks/lesson.ipynb';
@@ -137,7 +140,7 @@ async function checkJupyter(browser, rule) {
     </div></body></html>`;
   await page.route('**/*', route => {
     const url = route.request().url();
-    if (url === host) return route.fulfill({ contentType: 'text/html', body: `<iframe width="860" height="650" src="${notebookUrl}"></iframe>` });
+    if (url === host) return route.fulfill({ contentType: 'text/html', body: `<p>Read the lesson instructions.</p><iframe width="860" height="650" src="${notebookUrl}"></iframe>` });
     if (url === notebookUrl) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
     return route.abort();
   });
@@ -145,7 +148,17 @@ async function checkJupyter(browser, rule) {
   const frame = page.frame({ url: notebookUrl });
   const protectedNodes = frame.locator('header, .input_area, pre, .MathJax, .code_cell');
   const before = await protectedNodes.evaluateAll(nodes => nodes.map(node => node.outerHTML));
-  const prose = await startKiss(frame, [{ ...rule, apiSlug: 'Google', fromLang: 'en' }], '#instruction');
+  const rules = [{ ...rule, apiSlug: 'Google', fromLang: 'en' }];
+  await installKiss(frame, rules, 'false');
+  await installKiss(page, rules, 'false');
+  await page.waitForSelector('#kt-content-fab-button', { state: 'attached', timeout: 8000 });
+  const toggle = () => page.evaluate(() => document.dispatchEvent(new CustomEvent('kiss_translator', {
+    bubbles: true, detail: { action: 'toggle_translate' },
+  })));
+  const prose = frame.locator('#instruction .kiss-translator-inner').filter({ hasText: '请阅读' });
+  const parent = page.locator('p .kiss-translator-inner').filter({ hasText: '请阅读' });
+  await toggle();
+  await Promise.all([parent, prose].map(node => node.waitFor({ timeout: 12000 })));
   assert.deepEqual(await prose.locator('code').allTextContents(), ['[5, 8]', 'model.data', 'group_id']);
   await frame.locator('summary').click();
   const help = frame.locator('details li kiss-translator a');
@@ -161,6 +174,8 @@ async function checkJupyter(browser, rule) {
   assert.deepEqual(await protectedNodes.evaluateAll(nodes => nodes.map(node => node.outerHTML)), before);
   const requests = await frame.evaluate(() => window.fixtureRequests);
   assert.ok(requests.every(text => !/Original|Notebook controls|group_id|model\.data|5, 8/.test(text)));
+  await toggle();
+  await Promise.all([parent, prose].map(node => node.waitFor({ state: 'detached', timeout: 8000 })));
   await page.close();
 }
 

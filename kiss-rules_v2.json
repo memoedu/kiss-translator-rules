@@ -914,7 +914,7 @@
     "fromLang": "auto",
     "toLang": "zh-CN",
     "textStyle": "style_none",
-    "transOpen": "true",
+    "transOpen": "*",
     "transOnly": "true",
     "autoScan": "false",
     "hasShadowroot": "false",
