@@ -20,7 +20,7 @@ const fixture = `<!doctype html><html lang="en"><body>
   </div>
 </body></html>`;
 
-async function startKiss(page, rules) {
+async function startKiss(page, rules, selector = '#prose') {
   // Run the released KISS userscript. The fixture supplies storage and simulates the provider response.
   await page.evaluate(({ rules, subscription }) => {
     const requests = [];
@@ -69,9 +69,49 @@ async function startKiss(page, rules) {
   }, { rules, subscription });
   await page.addScriptTag({ path: process.env.KISS_USERSCRIPT });
 
-  const translated = page.locator('#prose kiss-translator .kiss-translator-inner');
+  const translated = page.locator(selector + ' kiss-translator .kiss-translator-inner');
   await translated.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
   return translated;
+}
+
+async function checkInlineMath(browser, rule) {
+  const page = await browser.newPage();
+  const url = 'https://www.mathacademy.com/tasks/1/lesson';
+  const glyph = 'M0 10L0 0L8 8L16 0L16 10';
+  const formula = `<mjx-container class="MathJax"><svg viewBox="0 0 16 10" width="16" height="10"><path d="${glyph}"/></svg></mjx-container>`;
+  const body = `<!doctype html><html lang="en"><body><div class="step questionWidget">
+    <div class="questionWidget-text">
+      <p id="matrix">Read the matrix ${formula} carefully. Which columns belong to ${formula}?</p>
+      <p id="vector">Read the vector <span class="MathJax">v</span> carefully. What is the length of <span class="MathJax">v</span>?</p>
+      <mjx-container display="true" class="MathJax" id="display"><svg><path d="${glyph}"/></svg></mjx-container>
+      <mjx-container id="html"><mjx-math>untouched display</mjx-math></mjx-container>
+      <mjx-container id="ref"><svg><defs><path id="symbol" d="${glyph}"/></defs><use href="#symbol"/></svg></mjx-container>
+      <input value="untouched answer">
+    </div></div></body></html>`;
+  await page.route('**/*', route => route.request().url() === url
+    ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
+  await page.goto(url);
+  const display = page.locator('#display, #html, #ref');
+  const original = await display.evaluateAll(nodes => nodes.map(node => node.outerHTML));
+  assert.deepEqual(await display.evaluateAll((nodes, rule) => nodes.map(node =>
+    node.matches(rule.blockSelector) && !node.matches(rule.keepSelector)), rule), [true, true, true]);
+  const matrix = await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }], '#matrix');
+  const vector = page.locator('#vector kiss-translator .kiss-translator-inner');
+  await vector.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+  for (const element of [matrix, vector]) {
+    assert.equal(await element.count(), 1, 'Keep the whole question in one translation');
+    assert.equal(await element.evaluate(el => el.lastChild.textContent.trim()), '?');
+  }
+  // KISS strips custom tags. Check the actual rendered glyphs, not their wrappers.
+  assert.deepEqual(await matrix.locator('svg:visible path').evaluateAll(nodes =>
+    nodes.map(node => node.getAttribute('d'))), [glyph, glyph]);
+  assert.deepEqual(await vector.locator('.MathJax:visible').allTextContents(), ['v', 'v']);
+  const requests = await page.evaluate(() => window.fixtureRequests);
+  assert.equal(requests.filter(text => /\{\{1\}\}.*\{\{2\}\}\?$/.test(text)).length, 2);
+  assert.ok(requests.every(text => !text.includes('untouched')));
+  assert.deepEqual(await display.evaluateAll(nodes => nodes.map(node => node.outerHTML)), original);
+  assert.equal(await page.locator('input').inputValue(), 'untouched answer');
+  await page.close();
 }
 
 async function openFixture(browser) {
@@ -123,6 +163,8 @@ async function run() {
     assert.ok(requests.some(text => text.includes('notebook manual')));
     assert.ok(requests.every(text => !/Markdown code|Executable code|Original run output|notebook action|print\(value\)/.test(text)));
     console.log('KISS rendered linked Chinese prose and kept code, output, and toolbar intact.');
+    await checkInlineMath(browser, rules.find(rule => rule.enabled && rule.pattern === 'www.mathacademy.com'));
+    console.log('Inline MathJax stays with its sentence. Display math and answer controls are unchanged.');
   } finally {
     await browser.close();
   }
