@@ -901,5 +901,27 @@
     "transTitle": "false",
     "splitParagraph": "split_disable",
     "highlightWords": "highlight_disable"
+  },
+  {
+    "pattern": "*.cc-propeller.cloud/notebooks/",
+    "enabled": true,
+    "selector": "#notebook-container .text_cell .text_cell_render :is(h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, figcaption, th, td, summary):not(:has(pre))",
+    "keepSelector": "code, a:has(code), a.anchor-link, kbd",
+    "rootsSelector": "body",
+    "ignoreSelector": ".code_cell, .input_area, .CodeMirror, .output_wrapper, .output_area, pre, iframe, textarea, input, select, button, [contenteditable]:not([contenteditable='false']), .notranslate, [translate='no'], math, .MathJax, mjx-container, .katex",
+    "blockSelector": "math, .MathJax, mjx-container, .katex, a.anchor-link",
+    "apiSlug": "DeepSeek",
+    "fromLang": "auto",
+    "toLang": "zh-CN",
+    "textStyle": "style_none",
+    "transOpen": "true",
+    "transOnly": "true",
+    "autoScan": "false",
+    "hasShadowroot": "false",
+    "scanAll": "false",
+    "isPlainText": "false",
+    "transTitle": "false",
+    "splitParagraph": "split_disable",
+    "highlightWords": "highlight_disable"
   }
 ]
