@@ -77,9 +77,49 @@ async function checkColab(page, rule) {
     }, rules);
     await page.addScriptTag({content:math.injectJs});
     await page.waitForFunction(()=>document.documentElement.hasAttribute('data-memoedu-step-scan'));
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
     assert.equal(await page.evaluate(()=>window.scans),0);
-    await page.evaluate(()=>{const p=document.querySelector('.question');p.removeAttribute('hidden');p.style.display='block';});
-    await page.waitForFunction(()=>window.scans===1);
+    // A native hidden toggle alone must suffice, even after the initial scan.
+    await page.evaluate(() => { document.querySelector('.question').hidden = false; });
+    await page.waitForFunction(() => window.scans === 1, null, {timeout: 3000});
+    await page.evaluate(() => {
+      const questions = document.querySelector('#questions');
+      questions.hidden = true;
+      questions.insertAdjacentHTML('beforeend', '<div class="question"><p>Second question</p></div>');
+      const second = questions.lastElementChild;
+      window.secondScans = 0;
+      new MutationObserver(records => {
+        window.secondScans += records.flatMap(r => [...r.addedNodes])
+          .filter(n => n.nodeType === 3 && n.data === '').length;
+      }).observe(second, {childList:true});
+    });
+    assert.equal(await page.evaluate(() => window.secondScans), 0);
+    await page.evaluate(() => { document.querySelector('#questions').hidden = false; });
+    await page.waitForFunction(() => window.secondScans === 1, null, {timeout: 3000});
+    assert.equal(await page.evaluate(() => window.scans), 1, 'already visible questions scan only once');
+    await page.evaluate(() => {
+      const panel = document.createElement('div');
+      panel.className = 'question';
+      panel.style.display = 'none';
+      document.querySelector('#questions').append(panel);
+      window.styleScanned = false;
+      new MutationObserver(() => { window.styleScanned = true; }).observe(panel, {childList:true});
+    });
+    assert.equal(await page.evaluate(() => window.styleScanned), false);
+    await page.evaluate(() => { document.querySelector('.question:last-child').style.display = 'block'; });
+    await page.waitForFunction(() => window.styleScanned, null, {timeout: 3000});
+    await page.evaluate(() => {
+      document.querySelector('.questionText').insertAdjacentHTML('beforeend',
+        '<span class="mjpage"><svg><defs><path id="glyph"/></defs>' +
+        '<use href="#glyph" x="5"/><use href="other.svg#glyph"/></svg></span>');
+    });
+    await page.evaluate(() => document.querySelector('#glyph').setAttribute('d', 'M0 0L2 3'));
+    await page.waitForSelector('[data-memoedu-math-glyph] path', {state:'attached', timeout:3000});
+    assert.deepEqual(await page.evaluate(() => [
+      document.querySelector('[data-memoedu-math-glyph] path').getAttribute('d'),
+      document.querySelector('[data-memoedu-math-glyph] g').getAttribute('transform'),
+      ...Array.from(document.querySelectorAll('.mjpage use'), use => use.getAttribute('href')),
+    ]), ['M0 0L2 3', 'translate(5 0)', 'other.svg#glyph']);
     const flags = await page.evaluate(rule => [
       document.querySelector('.questionText').matches(rule.selector),
       document.querySelector('.choiceText').matches(rule.selector),
