@@ -24,7 +24,7 @@
     "wrapOriginal": "false",
     "originalTextStyle": "style_none",
     "transOpen": "false",
-    "transOnly": "true",
+    "transOnly": "false",
     "transOnlyRevert": "false",
     "transOnlyRevertDelay": "0.5",
     "transOrder": "original-first",
