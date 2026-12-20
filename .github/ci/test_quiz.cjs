@@ -120,6 +120,23 @@ async function checkColab(page, rule) {
       document.querySelector('[data-memoedu-math-glyph] g').getAttribute('transform'),
       ...Array.from(document.querySelectorAll('.mjpage use'), use => use.getAttribute('href')),
     ]), ['M0 0L2 3', 'translate(5 0)', 'other.svg#glyph']);
+    const deferred = await page.evaluate(async () => {
+      const formula = document.createElement('span');
+      formula.className = 'mjpage';
+      formula.innerHTML = '<svg><defs><path id="pending" d="  "/><path id="ready" d="M2 2L3 3"/></defs>' +
+        '<use href="#pending"/><use id="late-link"/></svg>';
+      document.querySelector('.questionText').append(formula);
+      // Allow the initial mutation batch to finish before either glyph is ready.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const before = formula.querySelectorAll('use').length;
+      formula.querySelector('#pending').setAttribute('d', 'M1 1L2 2');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      formula.querySelector('#late-link').setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#ready');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return {before, paths: Array.from(formula.querySelectorAll('[data-memoedu-math-glyph] path'),
+        path => path.getAttribute('d'))};
+    });
+    assert.deepEqual(deferred, {before: 2, paths: ['M1 1L2 2', 'M2 2L3 3']});
     const flags = await page.evaluate(rule => [
       document.querySelector('.questionText').matches(rule.selector),
       document.querySelector('.choiceText').matches(rule.selector),
