@@ -53,11 +53,15 @@ async function installKiss(page, rules, transOpen) {
         }
         const text = url.searchParams.get('q') || '';
         requests.push(text);
-        const translated = text
+        let translated = text
           .replace('Read the', '请阅读')
           .replace('notebook manual', '笔记本手册')
           .replace('jump to the example', '跳转到示例')
           .replace('A worked example', '完整示例');
+        if (text.includes('Read the determinant')) {
+          // Some providers omit or rewrite formula placeholders in fluent output.
+          translated = '请阅读行列式，然后判断等式是否成立。';
+        }
         const responseText = JSON.stringify({ src: 'en', sentences: [{ trans: translated }] });
         queueMicrotask(() => options.onload({
           status: 200, statusText: 'OK', responseText, response: responseText,
@@ -86,6 +90,7 @@ async function checkInlineMath(browser, rule) {
     <div class="questionWidget-text">
       <p id="matrix">Read the matrix ${formula} carefully. Which columns belong to ${formula}?</p>
       <p id="vector">Read the vector <span class="MathJax">v</span> carefully. What is the length of <span class="MathJax">v</span>?</p>
+      <p id="determinant">Read the determinant ${formula}, then compare it with ${formula} and ${formula}.</p>
       <mjx-container display="true" class="MathJax" id="display"><svg><path d="${glyph}"/></svg></mjx-container>
       <mjx-container id="html"><mjx-math>untouched display</mjx-math></mjx-container>
       <mjx-container id="ref"><svg><defs><path id="symbol" d="${glyph}"/></defs><use href="#symbol"/></svg></mjx-container>
@@ -114,6 +119,14 @@ async function checkInlineMath(browser, rule) {
   assert.ok(requests.every(text => !text.includes('untouched')));
   assert.deepEqual(await display.evaluateAll(nodes => nodes.map(node => node.outerHTML)), original);
   assert.equal(await page.locator('input').inputValue(), 'untouched answer');
+  const determinant = page.locator('#determinant');
+  const incompleteTranslation = determinant.locator('kiss-translator .kiss-translator-inner');
+  await incompleteTranslation.filter({ hasText: '请阅读行列式' }).waitFor({ timeout: 12000 });
+  const determinantRequest = await page.evaluate(() =>
+    window.fixtureRequests.find(text => text.includes('Read the determinant')));
+  assert.equal((determinantRequest.match(/\{\{\d+\}\}/g) || []).length, 3, determinantRequest);
+  assert.equal(await determinant.locator('svg:visible').count(), 3,
+    'Restoring the Chinese text must leave every source formula visible when the response omits their placeholders');
   await page.close();
 }
 
