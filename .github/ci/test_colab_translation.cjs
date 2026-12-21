@@ -86,7 +86,7 @@ async function checkInlineMath(browser, rule) {
   const url = 'https://www.mathacademy.com/tasks/1/lesson';
   const glyph = 'M0 10L0 0L8 8L16 0L16 10';
   const formula = `<mjx-container class="MathJax"><svg viewBox="0 0 16 10" width="16" height="10"><path d="${glyph}"/></svg></mjx-container>`;
-  const body = `<!doctype html><html lang="en"><body><div class="step questionWidget">
+  const body = `<!doctype html><html lang="en"><body><div id="steps"><div class="step questionWidget">
     <div class="questionWidget-text">
       <p id="matrix">Read the matrix ${formula} carefully. Which columns belong to ${formula}?</p>
       <p id="vector">Read the vector <span class="MathJax">v</span> carefully. What is the length of <span class="MathJax">v</span>?</p>
@@ -95,7 +95,7 @@ async function checkInlineMath(browser, rule) {
       <mjx-container id="html"><mjx-math>untouched display</mjx-math></mjx-container>
       <mjx-container id="ref"><svg><defs><path id="symbol" d="${glyph}"/></defs><use href="#symbol"/></svg></mjx-container>
       <input value="untouched answer">
-    </div></div></body></html>`;
+    </div></div></div></body></html>`;
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
   await page.goto(url);
@@ -110,6 +110,8 @@ async function checkInlineMath(browser, rule) {
     assert.equal(await element.count(), 1, 'Keep the whole question in one translation');
     assert.equal(await element.evaluate(el => el.lastChild.textContent.trim()), '?');
   }
+  assert.equal(await vector.evaluate(el => getComputedStyle(el.parentElement).display), 'block',
+    'Short translations must start below the original sentence');
   // KISS strips custom tags. Check the actual rendered glyphs, not their wrappers.
   assert.deepEqual(await matrix.locator('svg:visible path').evaluateAll(nodes =>
     nodes.map(node => node.getAttribute('d'))), [glyph, glyph]);
