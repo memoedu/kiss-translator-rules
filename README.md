@@ -22,7 +22,9 @@ https://raw.githubusercontent.com/memoedu/kiss-translator-rules/main/kiss-rules_
 
 全部 23 条规则均明确引用名为 `DeepSeek` 的翻译服务。Math Academy 同时显示原文和译文，其余网站使用仅译文模式。订阅者需要自行配置可用的 DeepSeek 服务。仓库提供站点规则，模型和提示词由各自的翻译服务设置决定。
 
-Math Academy 的公式由 KISS 用占位符保护。如果翻译服务漏回占位符，对应公式仍在原句中可见。已有同域名个人规则时，检查个人规则是否启用了仅译文模式，个人设置会覆盖订阅默认值。
+Math Academy 的公式由 KISS 用占位符保护。如果翻译服务漏回占位符，对应公式仍在原句中可见。课文段落和标题中的译文单独成行，短译文也与原文分开。已有同域名个人规则时，检查个人规则是否覆盖了订阅设置。
+
+KISS 2.2.10 的聚合翻译提示词需从本版预设复制。JSON 聚合使用原始数组协议，用户提示词必须包含 `{{segments}}`。网页规则订阅不会更新各浏览器的提示词。该版本不执行规则中的 `injectJs`，下文依赖脚本的补扫和 SVG 字形展开适用于仍支持规则脚本的版本。[KISS 2.2.10 提示词预设](https://github.com/fishjar/kiss-translator/blob/v2.2.10/src/config/prompt.js)
 
 Math Academy 对课程正文、例题和说明标题开启自动扫描；填写框保持为原始交互控件。行内 `.mjpage` 公式原样保留，本站脚本会将公式 SVG 内指向同一 SVG 字形路径的 `use` 引用展开为普通 `g/path`，避免译文清洗时丢失字形。脚本不请求网络、不解析外部 SVG 引用，也不处理公式以外的 SVG 或填写框。规则覆盖整个 `www.mathacademy.com` 域名，但非课程页面不一定命中课程选择器。
 
