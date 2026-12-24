@@ -1,9 +1,10 @@
 (() => {
   const lessonRegion = ':is(#steps, #stepsFrame) :is(.step, .instructions), #questions > .question';
-  const prose = 'p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .choiceText';
+  const prose = 'p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .choiceText, :is(.tutorial, .example) > .c1022 > .c1024, .example > .c387';
   const control = 'input, button, textarea, select, [contenteditable], .selectList, .freeResponseLine, .matheditor-wrapper-answer, .mq-editable-field';
   const wrapper = 'kiss-translator';
-  const svgFormula = '.mjpage svg, mjx-container svg';
+  const inlineFormula = 'span:has(> svg[role=img][aria-labelledby] > defs path[id])';
+  const svgFormula = `.mjpage svg, mjx-container svg, ${inlineFormula} > svg`;
   const displayFormula = '.mjpage__block, mjx-container[display="true"]';
   const fallback = 'data-memoedu-formula-fallback';
   const checked = new WeakSet();
@@ -32,7 +33,7 @@
     if (node.nodeType === Node.TEXT_NODE) {
       parent.append(node.textContent);
     } else if (node.nodeType === Node.ELEMENT_NODE) {
-      if (node.matches('.mjpage, mjx-container')) {
+      if (node.matches(`.mjpage, mjx-container, ${inlineFormula}`)) {
         const svg = node.querySelector('svg');
         if (!svg) return;
         const clone = svg.cloneNode(true);

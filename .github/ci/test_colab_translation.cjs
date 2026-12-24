@@ -89,9 +89,11 @@ async function checkInlineMath(browser, rule) {
   const url = 'https://www.mathacademy.com/tasks/1/lesson';
   const glyph = 'M0 10L0 0L8 8L16 0L16 10';
   const formula = `<mjx-container class="MathJax"><svg viewBox="0 0 16 10" width="16" height="10"><path d="${glyph}"/></svg></mjx-container>`;
+  const courseFormula = `<span class="c676"><svg role="img" aria-labelledby="ma-title" width="16" height="10" viewBox="0 0 16 10"><title id="ma-title">30</title><defs><path id="ma-digit" d="${glyph}"/></defs><g><use href="#ma-digit"/></g></svg></span>`;
   const body = `<!doctype html><html lang="en"><body><div id="stepsFrame"><div><div class="step questionWidget">
     <div class="questionWidget-text">
       <p id="matrix">Read the matrix ${formula} carefully. Which columns belong to ${formula}?</p>
+      <p id="course-svg">Read the number ${courseFormula} in the sentence.</p>
       <p id="vector">Read the vector <span class="MathJax">v</span> carefully. What is the length of <span class="MathJax">v</span>?</p>
       <p id="determinant">Read the determinant ${formula}, then compare it with ${formula} and ${formula}.</p>
       <p id="trailing"><em>Read the rule ${formula} and use this equation:
@@ -101,11 +103,16 @@ async function checkInlineMath(browser, rule) {
       <mjx-container id="ref"><svg><defs><path id="symbol" d="${glyph}"/></defs><use href="#symbol"/></svg></mjx-container>
       <div class="freeResponseLine"><input value="untouched answer"><button id="submit">Submit</button></div>
     </div></div>
-    </div><div id="later" hidden><div class="step"><p>Read the next explanation.</p></div></div>
+    </div><div id="later" hidden><div class="step"><div class="example">
+      <div class="c1022"><div class="c1024">Read the example heading.</div><button>?</button></div>
+      <div class="c387">Read the explanation heading.</div><p>Read the next explanation.</p>
+    </div></div></div>
     </div><p id="unrelated">Read the navigation text.</p></body></html>`;
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
   await page.goto(url);
+  await page.addScriptTag({ content: rule.injectJs.split('\n})();\n(function () {')[0]
+    .replaceAll('.mjpage svg', '.mjpage svg, #stepsFrame .step span > svg[role=img][aria-labelledby]:has(> defs path[id])') + '\n})();' });
   await page.addScriptTag({ path: 'mathacademy-edge/lesson.js' });
   await page.addStyleTag({ path: 'mathacademy-edge/lesson.css' });
   const display = page.locator('#display, #html, #ref');
@@ -113,6 +120,10 @@ async function checkInlineMath(browser, rule) {
   assert.deepEqual(await display.evaluateAll((nodes, rule) => nodes.map(node =>
     node.matches(rule.blockSelector) && !node.matches(rule.keepSelector)), rule), [true, true, true]);
   const matrix = await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }], '#matrix');
+  const courseSvg = page.locator('#course-svg .kiss-translator-inner svg[role=img]');
+  await courseSvg.waitFor({ timeout: 12000 });
+  assert.equal(await courseSvg.locator('use').count(), 0);
+  assert.equal(await courseSvg.locator('[data-memoedu-math-glyph] path').getAttribute('d'), glyph);
   const vector = page.locator('#vector kiss-translator .kiss-translator-inner');
   await vector.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
   for (const element of [matrix, vector]) {
@@ -145,7 +156,9 @@ async function checkInlineMath(browser, rule) {
   assert.equal(await restored.locator('path').getAttribute('d'), 'M0 0L16 10');
   assert.equal(await trailing.locator('svg:visible').count(), 2);
   await page.locator('#later').evaluate(el => { el.hidden = false; });
-  await page.locator('#later .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+  for (const selector of ['#later p', '#later .c1024', '#later .c387']) {
+    await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+  }
   assert.equal(await page.locator('#unrelated kiss-translator').count(), 0);
   await page.locator('input').fill('still editable');
   assert.equal(await page.locator('input').inputValue(), 'still editable');
