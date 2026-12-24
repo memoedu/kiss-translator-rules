@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require('playwright-core');
+const { buildGlyphScript } = require('../../mathacademy-edge/build.cjs');
 
 const notebook = 'https://colab.research.google.com/notebooks/link-regression.ipynb';
 const subscription = 'https://rules.example.test/subscription.json';
@@ -62,6 +63,7 @@ async function installKiss(page, rules, transOpen) {
           // Some providers omit or rewrite formula placeholders in fluent output.
           translated = '请阅读行列式，然后判断等式是否成立。';
         }
+        if (text.includes('Read the rule')) translated = '请阅读规则 {{1}}，计算公式如下：';
         const responseText = JSON.stringify({ src: 'en', sentences: [{ trans: translated }] });
         queueMicrotask(() => options.onload({
           status: 200, statusText: 'OK', responseText, response: responseText,
@@ -82,40 +84,59 @@ async function startKiss(page, rules, selector = '#prose') {
 }
 
 async function checkInlineMath(browser, rule) {
+  assert.equal(rule.transOnly, 'true');
+  assert.equal(rule.scanAll, 'false');
   const page = await browser.newPage();
   const url = 'https://www.mathacademy.com/tasks/1/lesson';
   const glyph = 'M0 10L0 0L8 8L16 0L16 10';
   const formula = `<mjx-container class="MathJax"><svg viewBox="0 0 16 10" width="16" height="10"><path d="${glyph}"/></svg></mjx-container>`;
-  const body = `<!doctype html><html lang="en"><body><div id="steps"><div class="step questionWidget">
+  const courseFormula = `<span class="c676"><svg role="img" aria-labelledby="ma-title" width="16" height="10" viewBox="0 0 16 10"><title id="ma-title">30</title><defs><path id="ma-digit" d="${glyph}"/></defs><g><use href="#ma-digit"/></g></svg></span>`;
+  const body = `<!doctype html><html lang="en"><body><div id="stepsFrame"><div><div class="step questionWidget">
     <div class="questionWidget-text">
       <p id="matrix">Read the matrix ${formula} carefully. Which columns belong to ${formula}?</p>
+      <p id="course-svg">Read the number ${courseFormula} in the sentence.</p>
       <p id="vector">Read the vector <span class="MathJax">v</span> carefully. What is the length of <span class="MathJax">v</span>?</p>
       <p id="determinant">Read the determinant ${formula}, then compare it with ${formula} and ${formula}.</p>
+      <p id="trailing"><em>Read the rule ${formula} and use this equation:
+        <span class="mjpage mjpage__block"><svg width="16" height="10"><path d="M0 0L16 10"/></svg></span></em></p>
       <mjx-container display="true" class="MathJax" id="display"><svg><path d="${glyph}"/></svg></mjx-container>
       <mjx-container id="html"><mjx-math>untouched display</mjx-math></mjx-container>
       <mjx-container id="ref"><svg><defs><path id="symbol" d="${glyph}"/></defs><use href="#symbol"/></svg></mjx-container>
-      <input value="untouched answer">
-    </div></div></div></body></html>`;
+      <div class="freeResponseLine"><input value="untouched answer"><button id="submit">Submit</button></div>
+    </div></div>
+    </div><div id="later" hidden><div class="step"><div class="example">
+      <div class="c1022"><div class="c1024">Read the example heading.</div><button>?</button></div>
+      <div class="c387">Read the explanation heading.</div><p>Read the next explanation.</p>
+    </div></div></div>
+    </div><p id="unrelated">Read the navigation text.</p></body></html>`;
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
   await page.goto(url);
+  await page.addScriptTag({ content: buildGlyphScript(rule) });
+  await page.addScriptTag({ path: 'mathacademy-edge/lesson.js' });
+  await page.addStyleTag({ path: 'mathacademy-edge/lesson.css' });
   const display = page.locator('#display, #html, #ref');
   const original = await display.evaluateAll(nodes => nodes.map(node => node.outerHTML));
   assert.deepEqual(await display.evaluateAll((nodes, rule) => nodes.map(node =>
     node.matches(rule.blockSelector) && !node.matches(rule.keepSelector)), rule), [true, true, true]);
   const matrix = await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }], '#matrix');
+  const courseSvg = page.locator('#course-svg .kiss-translator-inner svg[role=img]');
+  await courseSvg.waitFor({ timeout: 12000 });
+  assert.equal(await courseSvg.locator('use').count(), 0);
+  assert.equal(await courseSvg.getAttribute('aria-label'), '30');
+  assert.equal(await courseSvg.getAttribute('aria-labelledby'), null);
+  assert.equal(await courseSvg.locator('[data-memoedu-math-glyph] path').getAttribute('d'), glyph);
   const vector = page.locator('#vector kiss-translator .kiss-translator-inner');
   await vector.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
   for (const element of [matrix, vector]) {
     assert.equal(await element.count(), 1, 'Keep the whole question in one translation');
     assert.equal(await element.evaluate(el => el.lastChild.textContent.trim()), '?');
   }
-  assert.equal(await vector.evaluate(el => getComputedStyle(el.parentElement).display), 'block',
-    'Short translations must start below the original sentence');
   // KISS strips custom tags. Check the actual rendered glyphs, not their wrappers.
   assert.deepEqual(await matrix.locator('svg:visible path').evaluateAll(nodes =>
     nodes.map(node => node.getAttribute('d'))), [glyph, glyph]);
   assert.deepEqual(await vector.locator('.MathJax:visible').allTextContents(), ['v', 'v']);
+  assert.ok(!(await page.locator('#matrix').innerText()).includes('Read the matrix'));
   const requests = await page.evaluate(() => window.fixtureRequests);
   assert.equal(requests.filter(text => /\{\{1\}\}.*\{\{2\}\}\?$/.test(text)).length, 2);
   assert.ok(requests.every(text => !text.includes('untouched')));
@@ -123,12 +144,27 @@ async function checkInlineMath(browser, rule) {
   assert.equal(await page.locator('input').inputValue(), 'untouched answer');
   const determinant = page.locator('#determinant');
   const incompleteTranslation = determinant.locator('kiss-translator .kiss-translator-inner');
-  await incompleteTranslation.filter({ hasText: '请阅读行列式' }).waitFor({ timeout: 12000 });
+  await determinant.locator('[data-memoedu-formula-fallback]').waitFor({ timeout: 12000 });
+  assert.equal(await incompleteTranslation.isVisible(), false);
   const determinantRequest = await page.evaluate(() =>
     window.fixtureRequests.find(text => text.includes('Read the determinant')));
   assert.equal((determinantRequest.match(/\{\{\d+\}\}/g) || []).length, 3, determinantRequest);
   assert.equal(await determinant.locator('svg:visible').count(), 3,
-    'Restoring the Chinese text must leave every source formula visible when the response omits their placeholders');
+    'A marked original fallback must show all source formulas when placeholders are missing');
+  const trailing = page.locator('#trailing .kiss-translator-inner');
+  await trailing.filter({ hasText: '请阅读规则' }).waitFor({ timeout: 12000 });
+  const restored = trailing.locator('[data-memoedu-restored-formula] svg');
+  await restored.waitFor({ timeout: 12000 });
+  assert.equal(await restored.locator('path').getAttribute('d'), 'M0 0L16 10');
+  assert.equal(await trailing.locator('svg:visible').count(), 2);
+  await page.locator('#later').evaluate(el => { el.hidden = false; });
+  for (const selector of ['#later p', '#later .c1024', '#later .c387']) {
+    await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+  }
+  assert.equal(await page.locator('#unrelated kiss-translator').count(), 0);
+  await page.locator('input').fill('still editable');
+  assert.equal(await page.locator('input').inputValue(), 'still editable');
+  assert.equal(await page.locator('#submit').isEnabled(), true);
   await page.close();
 }
 

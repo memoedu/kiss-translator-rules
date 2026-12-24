@@ -1,0 +1,16 @@
+kiss-translator:has(> [data-memoedu-formula-fallback]) > .kiss-translator-inner {
+  display: none !important;
+}
+
+[data-memoedu-formula-fallback] {
+  display: block;
+}
+
+[data-memoedu-formula-fallback] svg {
+  vertical-align: middle;
+}
+
+[data-memoedu-restored-formula] {
+  display: block;
+  text-align: center;
+}
