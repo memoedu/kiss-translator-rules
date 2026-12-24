@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require('playwright-core');
+const { buildGlyphScript } = require('../../mathacademy-edge/build.cjs');
 
 const notebook = 'https://colab.research.google.com/notebooks/link-regression.ipynb';
 const subscription = 'https://rules.example.test/subscription.json';
@@ -111,8 +112,7 @@ async function checkInlineMath(browser, rule) {
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
   await page.goto(url);
-  await page.addScriptTag({ content: rule.injectJs.split('\n})();\n(function () {')[0]
-    .replaceAll('.mjpage svg', '.mjpage svg, #stepsFrame .step span > svg[role=img][aria-labelledby]:has(> defs path[id])') + '\n})();' });
+  await page.addScriptTag({ content: buildGlyphScript(rule) });
   await page.addScriptTag({ path: 'mathacademy-edge/lesson.js' });
   await page.addStyleTag({ path: 'mathacademy-edge/lesson.css' });
   const display = page.locator('#display, #html, #ref');
@@ -123,6 +123,8 @@ async function checkInlineMath(browser, rule) {
   const courseSvg = page.locator('#course-svg .kiss-translator-inner svg[role=img]');
   await courseSvg.waitFor({ timeout: 12000 });
   assert.equal(await courseSvg.locator('use').count(), 0);
+  assert.equal(await courseSvg.getAttribute('aria-label'), '30');
+  assert.equal(await courseSvg.getAttribute('aria-labelledby'), null);
   assert.equal(await courseSvg.locator('[data-memoedu-math-glyph] path').getAttribute('d'), glyph);
   const vector = page.locator('#vector kiss-translator .kiss-translator-inner');
   await vector.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });

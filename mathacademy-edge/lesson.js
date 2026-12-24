@@ -3,7 +3,7 @@
   const prose = 'p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .choiceText, :is(.tutorial, .example) > .c1022 > .c1024, .example > .c387';
   const control = 'input, button, textarea, select, [contenteditable], .selectList, .freeResponseLine, .matheditor-wrapper-answer, .mq-editable-field';
   const wrapper = 'kiss-translator';
-  const inlineFormula = 'span:has(> svg[role=img][aria-labelledby] > defs path[id])';
+  const inlineFormula = 'span:has(> svg[role=img]:is([aria-labelledby], [aria-label]) > defs path[id])';
   const svgFormula = `.mjpage svg, mjx-container svg, ${inlineFormula} > svg`;
   const displayFormula = '.mjpage__block, mjx-container[display="true"]';
   const fallback = 'data-memoedu-formula-fallback';
