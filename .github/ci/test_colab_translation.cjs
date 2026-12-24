@@ -89,7 +89,7 @@ async function checkInlineMath(browser, rule) {
   const url = 'https://www.mathacademy.com/tasks/1/lesson';
   const glyph = 'M0 10L0 0L8 8L16 0L16 10';
   const formula = `<mjx-container class="MathJax"><svg viewBox="0 0 16 10" width="16" height="10"><path d="${glyph}"/></svg></mjx-container>`;
-  const body = `<!doctype html><html lang="en"><body><div id="steps"><div class="step questionWidget">
+  const body = `<!doctype html><html lang="en"><body><div id="stepsFrame"><div><div class="step questionWidget">
     <div class="questionWidget-text">
       <p id="matrix">Read the matrix ${formula} carefully. Which columns belong to ${formula}?</p>
       <p id="vector">Read the vector <span class="MathJax">v</span> carefully. What is the length of <span class="MathJax">v</span>?</p>
@@ -101,7 +101,7 @@ async function checkInlineMath(browser, rule) {
       <mjx-container id="ref"><svg><defs><path id="symbol" d="${glyph}"/></defs><use href="#symbol"/></svg></mjx-container>
       <div class="freeResponseLine"><input value="untouched answer"><button id="submit">Submit</button></div>
     </div></div>
-    <div class="step" id="later" hidden><p>Read the next explanation.</p></div>
+    </div><div id="later" hidden><div class="step"><p>Read the next explanation.</p></div></div>
     </div><p id="unrelated">Read the navigation text.</p></body></html>`;
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());

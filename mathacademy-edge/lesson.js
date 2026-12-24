@@ -1,5 +1,5 @@
 (() => {
-  const lessonRegion = '#steps .step, #steps .instructions, #questions > .question';
+  const lessonRegion = ':is(#steps, #stepsFrame) :is(.step, .instructions), #questions > .question';
   const prose = 'p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .choiceText';
   const control = 'input, button, textarea, select, [contenteditable], .selectList, .freeResponseLine, .matheditor-wrapper-answer, .mq-editable-field';
   const wrapper = 'kiss-translator';
@@ -141,7 +141,7 @@
       if (record.type === 'attributes') {
         const region = record.target.closest(lessonRegion);
         if (region) regions.add(region);
-        else if (record.target.matches('#steps, #stepsFrame, #questions')) {
+        else if (record.target.matches('#steps, #stepsFrame, #stepsFrame > div, #questions')) {
           record.target.querySelectorAll(lessonRegion).forEach(region => regions.add(region));
         }
       } else {

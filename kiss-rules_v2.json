@@ -2,7 +2,7 @@
   {
     "pattern": "www.mathacademy.com",
     "enabled": true,
-    "selector": "#steps .step :is(p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .questionWidget-title, .selectListOption, .selectListFrame), #steps .step .questionWidget-text:not(:has(p)), #steps .step .freeResponseLine, #steps .instructions, #questions > .question > .questionText, #questions > .question > .questionText :is(p, li:not(:has(p)), blockquote:not(:has(p))), #questions > .question > .choicesTable .choiceText",
+    "selector": ":is(#steps, #stepsFrame) .step :is(p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .questionWidget-title, .selectListOption, .selectListFrame), :is(#steps, #stepsFrame) .step .questionWidget-text:not(:has(p)), :is(#steps, #stepsFrame) .step .freeResponseLine, :is(#steps, #stepsFrame) .instructions, #questions > .question > .questionText, #questions > .question > .questionText :is(p, li:not(:has(p)), blockquote:not(:has(p))), #questions > .question > .choicesTable .choiceText",
     "keepSelector": "code, cite, math, .math, a:has(code), .mjpage, mjx-container:not([display=true]):has(> svg path):not(:has(use)), span.MathJax:not(.MathJax_Display *):not(:has(use))",
     "blockSelector": "mjx-container[display=true], mjx-container:not(:has(> svg path)), mjx-container:has(use), .freeResponseLine, .matheditor-wrapper-answer, .mq-editable-field, .selectList, .selectListFrame, .selectListOptions, .selectListOption, .selectListFrameDisabled, #questions > .question > .choicesTable .choiceText",
     "rootsSelector": "body",
