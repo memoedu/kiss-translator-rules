@@ -8,7 +8,7 @@ function buildGlyphScript(lesson) {
   const glyphScript = lesson?.injectJs?.split(separator)[0];
   if (!glyphScript?.includes('data-memoedu-math-glyphs')) throw new Error('MathJax adapter not found');
   const inlineFormula = 'span > svg[role=img]:is([aria-labelledby], [aria-label]):has(> defs path[id])';
-  const normalizedFormula = `.mjpage svg, #stepsFrame .step ${inlineFormula}, #steps .step ${inlineFormula}`;
+  const normalizedFormula = `.mjpage svg, .step ${inlineFormula}, #questions > .question ${inlineFormula}`;
   const lessonGlyphScript = glyphScript.replaceAll('.mjpage svg', normalizedFormula).replace(
     'function expand(svg) {',
     `function expand(svg) {

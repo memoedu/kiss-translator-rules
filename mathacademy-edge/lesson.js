@@ -1,7 +1,7 @@
 (() => {
-  const lessonRegion = ':is(#steps, #stepsFrame) :is(.step, .instructions), #questions > .question';
-  const prose = 'p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .choiceText, :is(.tutorial, .example) > .c1022 > .c1024, .example > .c387';
-  const control = 'input, button, textarea, select, [contenteditable], .selectList, .freeResponseLine, .matheditor-wrapper-answer, .mq-editable-field';
+  const lessonRegion = '.step, :is(#steps, #stepsFrame) .instructions, .step :is(.selectListOptions, .questionWidget-explanation), #questions > .question';
+  const prose = 'p, li:not(:has(p)), blockquote:not(:has(p)), .stepName, .explanationHeader, .choiceText, .questionText, .questionWidget-title, .questionWidget-text:not(:has(p)), .questionWidget-explanation:not(:has(p, li, blockquote)), .freeResponseLine, .selectListOption, .selectListFrame, .instructions, :is(.tutorial, .example) > .c1022 > .c1024, .example > .c387';
+  const control = 'input, button, textarea, select, [contenteditable], .matheditor-wrapper-answer, .mq-editable-field, .choiceLetter';
   const wrapper = 'kiss-translator';
   const inlineFormula = 'span:has(> svg[role=img]:is([aria-labelledby], [aria-label]) > defs path[id])';
   const svgFormula = `.mjpage svg, mjx-container svg, ${inlineFormula} > svg`;
@@ -127,8 +127,10 @@
     }
     if (wasVisible.has(region)) return;
     wasVisible.add(region);
-    for (const block of region.querySelectorAll(prose)) {
-      if (block.closest(control) || block.querySelector(wrapper)) continue;
+    const blocks = [...region.querySelectorAll(prose)];
+    if (region.matches(prose)) blocks.unshift(region);
+    for (const block of blocks) {
+      if (!block.getClientRects().length || block.closest(control) || block.querySelector(`:scope > ${wrapper}`)) continue;
       const signal = document.createTextNode('');
       block.append(signal);
       signal.remove();
@@ -142,9 +144,7 @@
       if (record.type === 'attributes') {
         const region = record.target.closest(lessonRegion);
         if (region) regions.add(region);
-        else if (record.target.matches('#steps, #stepsFrame, #stepsFrame > div, #questions')) {
-          record.target.querySelectorAll(lessonRegion).forEach(region => regions.add(region));
-        }
+        record.target.querySelectorAll(lessonRegion).forEach(region => regions.add(region));
       } else {
         const owner = record.target.closest?.(wrapper);
         if (owner) translations.add(owner);

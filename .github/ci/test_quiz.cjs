@@ -1,6 +1,75 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
+const {buildGlyphScript} = require('../../mathacademy-edge/build.cjs');
+
+async function checkMathAcademyCompatibility(page, rule) {
+  assert.equal(rule.transOnly, 'true');
+  assert.equal(rule.scanAll, 'false');
+  assert.equal(rule.autoScan, 'false');
+  const svg = (name, geometry) => `<span><svg role="img" aria-labelledby="reused-title" viewBox="0 0 20 20" width="20" height="20">
+    <title id="reused-title">${name}</title><defs><path id="reused-path" d="${geometry}"/></defs>
+    <use href="#reused-path"/></svg></span>`;
+  await page.setContent(`
+    <div id="stepsFrame"><div class="step">
+      <p>Read ${svg('x squared', 'M1 1L12 12')} in the example.</p>
+      <div class="selectListOptions" hidden><div class="selectListOption">Always increasing</div></div>
+      <div class="questionWidget-explanation" hidden>Here is the explanation.</div>
+    </div></div>
+    <div id="questions">
+      <div class="question" hidden><div class="questionText">
+        <p>Evaluate ${svg('y cubed', 'M2 2L15 15')} now.</p>
+        <div class="freeResponseLine">Enter a number
+          <div class="matheditor-wrapper-answer"><textarea>unchanged</textarea></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="step"><p id="legacy">Legacy lesson text</p></div>`);
+  const before = await page.evaluate(rule => {
+    const spans = [...document.querySelectorAll('span:has(> svg)')];
+    return spans.every(span => span.matches(rule.blockSelector) && !span.matches(rule.keepSelector));
+  }, rule);
+  assert.ok(before, 'Unexpanded SVG references must stay in the original document');
+  await page.addScriptTag({content: buildGlyphScript(rule)});
+  await page.addScriptTag({path: 'mathacademy-edge/lesson.js'});
+  const expanded = await page.evaluate(rule => {
+    const spans = [...document.querySelectorAll('span:has(> svg)')];
+    return spans.map(span => {
+      const svg = span.querySelector('svg');
+      const path = svg.querySelector('[data-memoedu-math-glyph] path');
+      return [svg.getAttribute('aria-label'), path?.getAttribute('d'),
+        !svg.hasAttribute('aria-labelledby'), span.matches(rule.keepSelector), !span.matches(rule.blockSelector)];
+    });
+  }, rule);
+  assert.deepEqual(expanded, [
+    ['x squared', 'M1 1L12 12', true, true, true],
+    ['y cubed', 'M2 2L15 15', true, true, true],
+  ]);
+  await page.evaluate(() => {
+    window.positive = new Set();
+    window.originalEditor = document.querySelector('textarea');
+    new MutationObserver(records => {
+      for (const record of records) {
+        if ([...record.addedNodes].some(node => node.nodeType === 3 && node.data === '')) {
+          positive.add(record.target);
+        }
+      }
+    }).observe(document.body, {subtree: true, childList: true});
+    document.querySelector('.selectListOptions').hidden = false;
+    document.querySelector('.questionWidget-explanation').hidden = false;
+    document.querySelector('#questions > .question').hidden = false;
+  });
+  const result = await page.evaluate(rule => {
+    const targets = ['.selectListOption', '.questionWidget-explanation', '.freeResponseLine'];
+    return {
+      allScanned: targets.every(selector => positive.has(document.querySelector(selector))),
+      selected: targets.every(selector => document.querySelector(selector).matches(rule.selector)),
+      legacySelected: document.querySelector('#legacy').matches(rule.selector),
+      preserved: document.querySelector('textarea') === originalEditor && originalEditor.value === 'unchanged',
+    };
+  }, rule);
+  assert.deepEqual(result, {allScanned: true, selected: true, legacySelected: true, preserved:true});
+}
 
 async function checkColab(page, rule) {
   assert.ok(rule?.enabled, 'Colab must have an enabled subscription rule');
@@ -55,6 +124,11 @@ async function checkColab(page, rule) {
   const rules = JSON.parse(fs.readFileSync('kiss-rules_v2.json', 'utf8').replace(/^\uFEFF/, ''));
   const patterns = rules.map(r => r.pattern);
   assert.equal(new Set(patterns).size, patterns.length);
+  for (const rule of rules) {
+    for (const key of ['transOpen', 'autoScan']) {
+      assert.ok(['false', '*'].includes(rule[key]), `${rule.pattern} must not override the global manual setting for ${key}`);
+    }
+  }
   const math = rules.find(r => r.enabled && r.pattern === new URL('https://www.mathacademy.com/quiz').hostname);
   assert.ok(math && rules.some(r => r.enabled && r.pattern === 'hyperskill.org'));
   const browser = await chromium.launch({headless:true, executablePath: process.env.CHROME_EXECUTABLE});
@@ -145,6 +219,7 @@ async function checkColab(page, rule) {
       document.querySelector('.choiceLetter').matches(rule.ignoreSelector)
     ], math);
     assert.ok(flags.every(Boolean), 'Quiz text or protected controls no longer match their rules');
+    await checkMathAcademyCompatibility(page, math);
     await checkColab(page, rules.find(rule => rule.pattern === 'colab.research.google.com'));
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error.message);process.exitCode=1;});

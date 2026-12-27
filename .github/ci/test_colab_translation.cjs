@@ -33,7 +33,7 @@ async function installKiss(page, rules, transOpen) {
       })],
       ['KISS-Translator_rules_v2', JSON.stringify([{
         pattern: '*', enabled: true, apiSlug: 'Google', fromLang: 'en',
-        transOpen, transOnly: 'true', toLang: 'zh-CN',
+        transOpen, autoScan: 'false', scanAll: 'false', transOnly: 'true', toLang: 'zh-CN',
       }])],
       [`KISS-Translator_rulescache_${subscription}`, JSON.stringify(rules)],
       ['KISS-Translator_sync', JSON.stringify({ subRulesSyncAt: Date.now() })],
@@ -81,6 +81,50 @@ async function startKiss(page, rules, selector = '#prose') {
   const translated = page.locator(selector + ' kiss-translator .kiss-translator-inner');
   await translated.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
   return translated;
+}
+
+async function checkManualTranslation(browser, rule) {
+  const page = await browser.newPage();
+  const url = `https://${rule.pattern}/lesson`;
+  const body = `<!doctype html><html lang="en"><body>
+    <div id="steps"><div class="step"><p id="prose">Read the lesson instructions.</p></div></div>
+    <div id="unmatched">Unmatched plain text outside the lesson.</div>
+  </body></html>`;
+  await page.route('**/*', route => route.request().url() === url
+    ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
+  const rules = [{ ...rule, apiSlug: 'Google', fromLang: 'en' }];
+  const toggle = () => page.evaluate(() => document.dispatchEvent(new CustomEvent('kiss_translator', {
+    bubbles: true, detail: { action: 'toggle_translate' },
+  })));
+  const install = async () => {
+    await installKiss(page, rules, 'false');
+    await page.waitForSelector('#kt-content-fab-button', { state: 'attached', timeout: 8000 });
+  };
+  const assertIdle = async (count) => {
+    // Allow the queued mutation and translation work to run before checking.
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.fixtureRequests.length), count);
+    assert.equal(await page.locator('kiss-translator .kiss-translator-inner').count(), 0);
+  };
+  try {
+    await page.goto(url);
+    await install();
+    await assertIdle(0);
+    await toggle();
+    const translation = page.locator('#prose .kiss-translator-inner');
+    await translation.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+    assert.ok((await page.evaluate(() => window.fixtureRequests)).every(text => !text.includes('Unmatched plain text')));
+    await toggle();
+    await translation.waitFor({ state: 'detached', timeout: 8000 });
+    const count = await page.evaluate(() => window.fixtureRequests.length);
+    await page.locator('.step').evaluate(el => el.insertAdjacentHTML('beforeend', '<p>Read the next lesson.</p>'));
+    await assertIdle(count);
+    await page.reload();
+    await install();
+    await assertIdle(0);
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkInlineMath(browser, rule) {
@@ -283,6 +327,10 @@ async function run() {
     console.log('Embedded Jupyter instructions, help and new text translated with protected code and output.');
     await checkInlineMath(browser, rules.find(rule => rule.enabled && rule.pattern === 'www.mathacademy.com'));
     console.log('Inline MathJax stays with its sentence. Display math and answer controls are unchanged.');
+    for (const pattern of ['www.mathacademy.com', 'hyperskill.org']) {
+      await checkManualTranslation(browser, rules.find(rule => rule.enabled && rule.pattern === pattern));
+      console.log(`${pattern}: startup, manual translation, disable, dynamic content and reload verified.`);
+    }
   } finally {
     await browser.close();
   }
