@@ -210,8 +210,9 @@ async function checkPhysicsMath(browser, rule) {
     <p id="nested"><em>Read the rule ${formula} and use the equation.</em></p></div>
     <div class="lesson-content-container"><div id="inline-controls">Read the physical quantity ${formula} and fill in
       <span><span><input id="inline-value" value=""></span></span> and select the unit
-      <span><span aria-hidden="true">Measurement label</span><button id="unit"><span class="lesson-content-container">Read the unit</span></button></span>.
+      <span><span aria-hidden="true">Measurement label</span><button id="unit" class="col-start-1 row-start-1"><span class="lesson-content-container" id="selected-unit">Select a unit</span></button></span>.
       Read the equation <span><span data-equation-input-sizing="expected-answer"><span aria-hidden="true">measuring</span><math-field id="equation"></math-field></span></span>.</div></div>
+    <button id="unit-option"><span class="lesson-content-container">Read the unit</span></button>
     <div class="question-content"><p id="question">Read the question ${formula} and calculate the charge.</p>
     <p id="control">Read the answer instructions <span><input id="coefficient" value="2.5"></span></p></div>
     <p id="unrelated">Read the unrelated navigation text.</p><button id="submit">Submit Answer</button><footer>Read the footer.</footer>
@@ -235,6 +236,15 @@ async function checkPhysicsMath(browser, rule) {
     assert.ok(!(await page.locator('#inline-controls').innerText()).includes('Read the physical quantity'));
     assert.ok(!(await page.locator('#inline-controls').innerText()).includes('Read the equation'));
     assert.equal(await page.locator('#equation kiss-translator').count(), 0);
+    const optionTranslation = page.locator('#unit-option .kiss-translator-inner');
+    await optionTranslation.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+    assert.equal(await page.locator('#unit kiss-translator').count(), 0);
+    await page.evaluate(() => {
+      const option = document.querySelector('#unit-option');
+      option.addEventListener('click', () => { document.querySelector('#selected-unit').firstChild.textContent = 'Newton'; });
+    });
+    await page.locator('#unit-option').click();
+    assert.equal(await page.locator('#unit').innerText(), 'Newton');
     await page.locator('#unit').click();
     await page.locator('#inline-value').fill('9.8');
     assert.equal(await page.locator('#inline-value').inputValue(), '9.8');
