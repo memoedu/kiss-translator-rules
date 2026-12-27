@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
-const {buildGlyphScript} = require('../../mathacademy-edge/build.cjs');
 
 async function checkMathAcademyCompatibility(page, rule) {
   assert.equal(rule.transOnly, 'true');
@@ -30,45 +29,17 @@ async function checkMathAcademyCompatibility(page, rule) {
     return spans.every(span => span.matches(rule.blockSelector) && !span.matches(rule.keepSelector));
   }, rule);
   assert.ok(before, 'Unexpanded SVG references must stay in the original document');
-  await page.addScriptTag({content: buildGlyphScript(rule)});
-  await page.addScriptTag({path: 'mathacademy-edge/lesson.js'});
-  const expanded = await page.evaluate(rule => {
-    const spans = [...document.querySelectorAll('span:has(> svg)')];
-    return spans.map(span => {
-      const svg = span.querySelector('svg');
-      const path = svg.querySelector('[data-memoedu-math-glyph] path');
-      return [svg.getAttribute('aria-label'), path?.getAttribute('d'),
-        !svg.hasAttribute('aria-labelledby'), span.matches(rule.keepSelector), !span.matches(rule.blockSelector)];
-    });
-  }, rule);
-  assert.deepEqual(expanded, [
-    ['x squared', 'M1 1L12 12', true, true, true],
-    ['y cubed', 'M2 2L15 15', true, true, true],
-  ]);
-  await page.evaluate(() => {
-    window.positive = new Set();
-    window.originalEditor = document.querySelector('textarea');
-    new MutationObserver(records => {
-      for (const record of records) {
-        if ([...record.addedNodes].some(node => node.nodeType === 3 && node.data === '')) {
-          positive.add(record.target);
-        }
-      }
-    }).observe(document.body, {subtree: true, childList: true});
-    document.querySelector('.selectListOptions').hidden = false;
-    document.querySelector('.questionWidget-explanation').hidden = false;
-    document.querySelector('#questions > .question').hidden = false;
-  });
   const result = await page.evaluate(rule => {
     const targets = ['.selectListOption', '.questionWidget-explanation', '.freeResponseLine'];
     return {
-      allScanned: targets.every(selector => positive.has(document.querySelector(selector))),
       selected: targets.every(selector => document.querySelector(selector).matches(rule.selector)),
       legacySelected: document.querySelector('#legacy').matches(rule.selector),
-      preserved: document.querySelector('textarea') === originalEditor && originalEditor.value === 'unchanged',
+      nativeSvgProtected: [...document.querySelectorAll('span:has(> svg)')].every(el =>
+        el.matches(rule.ignoreSelector) && el.matches(rule.blockSelector)),
+      editorProtected: document.querySelector('textarea').matches(rule.ignoreSelector),
     };
   }, rule);
-  assert.deepEqual(result, {allScanned: true, selected: true, legacySelected: true, preserved:true});
+  assert.deepEqual(result, {selected: true, legacySelected: true, nativeSvgProtected: true, editorProtected: true});
 }
 
 async function checkColab(page, rule) {

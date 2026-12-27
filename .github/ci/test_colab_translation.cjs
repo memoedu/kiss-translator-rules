@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require('playwright-core');
-const { buildGlyphScript } = require('../../mathacademy-edge/build.cjs');
 
 const notebook = 'https://colab.research.google.com/notebooks/link-regression.ipynb';
 const subscription = 'https://rules.example.test/subscription.json';
@@ -63,7 +62,7 @@ async function installKiss(page, rules, transOpen) {
           // Some providers omit or rewrite formula placeholders in fluent output.
           translated = '请阅读行列式，然后判断等式是否成立。';
         }
-        if (text.includes('Read the rule')) translated = '请阅读规则 {{1}}，计算公式如下：';
+        if (text.includes('Read the rule')) translated = '请阅读规则';
         const responseText = JSON.stringify({ src: 'en', sentences: [{ trans: translated }] });
         queueMicrotask(() => options.onload({
           status: 200, statusText: 'OK', responseText, response: responseText,
@@ -156,55 +155,45 @@ async function checkInlineMath(browser, rule) {
   await page.route('**/*', route => route.request().url() === url
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
   await page.goto(url);
-  await page.addScriptTag({ content: buildGlyphScript(rule) });
-  await page.addScriptTag({ path: 'mathacademy-edge/lesson.js' });
-  await page.addStyleTag({ path: 'mathacademy-edge/lesson.css' });
   const display = page.locator('#display, #html, #ref');
   const original = await display.evaluateAll(nodes => nodes.map(node => node.outerHTML));
   assert.deepEqual(await display.evaluateAll((nodes, rule) => nodes.map(node =>
     node.matches(rule.blockSelector) && !node.matches(rule.keepSelector)), rule), [true, true, true]);
-  const matrix = await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }], '#matrix');
-  const courseSvg = page.locator('#course-svg .kiss-translator-inner svg[role=img]');
+  await page.evaluate(() => {
+    window.originalFormulas = [...document.querySelectorAll('#matrix mjx-container, #course-svg svg, #vector .MathJax, #determinant mjx-container, #trailing .mjpage svg')];
+  });
+  await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }], '#matrix');
+  const courseSvg = page.locator('#course-svg svg[role=img]');
   await courseSvg.waitFor({ timeout: 12000 });
-  assert.equal(await courseSvg.locator('use').count(), 0);
-  assert.equal(await courseSvg.getAttribute('aria-label'), '30');
-  assert.equal(await courseSvg.getAttribute('aria-labelledby'), null);
-  assert.equal(await courseSvg.locator('[data-memoedu-math-glyph] path').getAttribute('d'), glyph);
-  const vector = page.locator('#vector kiss-translator .kiss-translator-inner');
-  await vector.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
-  for (const element of [matrix, vector]) {
-    assert.equal(await element.count(), 1, 'Keep the whole question in one translation');
-    assert.equal(await element.evaluate(el => el.lastChild.textContent.trim()), '?');
+  assert.equal(await courseSvg.locator('use').count(), 1);
+  assert.equal(await courseSvg.getAttribute('aria-labelledby'), 'ma-title');
+  assert.ok(await courseSvg.evaluate(el => el.getBBox().width > 0 && el.getBBox().height > 0));
+  for (const selector of ['#matrix', '#course-svg', '#vector', '#determinant', '#trailing']) {
+    await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
   }
-  // KISS strips custom tags. Check the actual rendered glyphs, not their wrappers.
-  assert.deepEqual(await matrix.locator('svg:visible path').evaluateAll(nodes =>
+  assert.deepEqual(await page.locator('#matrix svg:visible path').evaluateAll(nodes =>
     nodes.map(node => node.getAttribute('d'))), [glyph, glyph]);
-  assert.deepEqual(await vector.locator('.MathJax:visible').allTextContents(), ['v', 'v']);
+  assert.deepEqual(await page.locator('#vector .MathJax:visible').allTextContents(), ['v', 'v']);
   assert.ok(!(await page.locator('#matrix').innerText()).includes('Read the matrix'));
   const requests = await page.evaluate(() => window.fixtureRequests);
-  assert.equal(requests.filter(text => /\{\{1\}\}.*\{\{2\}\}\?$/.test(text)).length, 2);
+  assert.ok(requests.every(text => !/\{\{\d+\}\}/.test(text)), 'Native formulas stay outside the translation payload');
   assert.ok(requests.every(text => !text.includes('untouched')));
   assert.deepEqual(await display.evaluateAll(nodes => nodes.map(node => node.outerHTML)), original);
   assert.equal(await page.locator('input').inputValue(), 'untouched answer');
-  const determinant = page.locator('#determinant');
-  const incompleteTranslation = determinant.locator('kiss-translator .kiss-translator-inner');
-  await determinant.locator('[data-memoedu-formula-fallback]').waitFor({ timeout: 12000 });
-  assert.equal(await incompleteTranslation.isVisible(), false);
-  const determinantRequest = await page.evaluate(() =>
-    window.fixtureRequests.find(text => text.includes('Read the determinant')));
-  assert.equal((determinantRequest.match(/\{\{\d+\}\}/g) || []).length, 3, determinantRequest);
-  assert.equal(await determinant.locator('svg:visible').count(), 3,
-    'A marked original fallback must show all source formulas when placeholders are missing');
-  const trailing = page.locator('#trailing .kiss-translator-inner');
-  await trailing.filter({ hasText: '请阅读规则' }).waitFor({ timeout: 12000 });
-  const restored = trailing.locator('[data-memoedu-restored-formula] svg');
-  await restored.waitFor({ timeout: 12000 });
-  assert.equal(await restored.locator('path').getAttribute('d'), 'M0 0L16 10');
-  assert.equal(await trailing.locator('svg:visible').count(), 2);
-  await page.locator('#later').evaluate(el => { el.hidden = false; });
-  for (const selector of ['#later p', '#later .c1024', '#later .c387']) {
-    await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
-  }
+  assert.equal(await page.locator('#determinant svg:visible').count(), 3);
+  await page.waitForFunction(() => {
+    const native = [...document.querySelectorAll('#trailing svg')].filter(svg =>
+      svg.getClientRects().length && getComputedStyle(svg).visibility === 'visible');
+    return native.length === 2 && window.originalFormulas.every(
+      node => node.isConnected && !node.closest('kiss-translator'));
+  }, null, { timeout: 12000 });
+  assert.equal(await page.locator('#trailing svg:visible').count(), 2,
+    JSON.stringify(await page.locator('#trailing').evaluate(el => [...el.querySelectorAll('svg')].map(svg => ({
+      underTranslation: !!svg.closest('kiss-translator'), parent: svg.parentElement.localName,
+      classes: svg.parentElement.className, shape: svg.querySelector('path')?.getAttribute('d'),
+    })))));
+  assert.ok(await page.evaluate(() => window.originalFormulas.every(
+    node => node.isConnected && !node.closest('kiss-translator'))));
   assert.equal(await page.locator('#unrelated kiss-translator').count(), 0);
   await page.locator('input').fill('still editable');
   assert.equal(await page.locator('input').inputValue(), 'still editable');

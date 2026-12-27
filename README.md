@@ -22,11 +22,11 @@ https://raw.githubusercontent.com/memoedu/kiss-translator-rules/main/kiss-rules_
 
 全部 23 条规则均明确引用名为 `DeepSeek` 的翻译服务。Math Academy 使用仅译文模式和课文专用选择器，「扫描全部节点」关闭。订阅者需要自行配置可用的 DeepSeek 服务。仓库提供站点规则，模型和提示词由各自的翻译服务设置决定。
 
-Math Academy 的公式由 KISS 用占位符保护。Edge 搭配 [Math Academy 兼容扩展](mathacademy-edge/README.md)，让原站的公式字形能在中文行内显示。遇到返回缺少公式的译文，受影响段落显示带标记的原文，其他段落仍显示译文。已有同域名个人规则时，检查个人规则是否覆盖了订阅设置。
+Math Academy 的 MathJax SVG、CHTML 和独立 SVG 公式保留原生节点。规则将公式设为段落边界，使相邻文字翻译为中文，同时保留原公式的位置、SVG 字形引用和编辑控件。使用 KISS 自带的网页翻译即可。
 
 KISS 2.2.10 的聚合翻译提示词需从本版预设复制。JSON 聚合使用原始数组协议，用户提示词必须包含 `{{segments}}`。网页规则订阅不会更新各浏览器的提示词。该版本不执行规则中的 `injectJs`，下文依赖脚本的补扫和 SVG 字形展开适用于仍支持规则脚本的版本。[KISS 2.2.10 提示词预设](https://github.com/fishjar/kiss-translator/blob/v2.2.10/src/config/prompt.js)
 
-Math Academy 关闭智能自动扫描。开启网页翻译后，专用选择器覆盖课程正文、例题、题干、选项和说明标题。填写框保持为原始交互控件。兼容脚本会将公式 SVG 内指向同一 SVG 字形路径的 `use` 引用展开为普通 `g/path`，避免译文清洗时丢失字形。处理范围限于课程页中的公式，外部 SVG 引用保留原样。
+Math Academy 关闭智能自动扫描。开启网页翻译后，专用选择器覆盖课程正文、例题、题干、选项和说明。填写框保持为原始交互控件，正文滚动至可见区域后按翻译服务设置触发翻译。
 
 新版 MathJax 的 `mjx-container` 作为翻译段落边界留在原位，避免清洗器删除 CHTML 自定义标签；周围正文仍参与翻译。答案编辑器和 MathQuill 输入控件同时设为忽略区域与段落边界。答案行 `.freeResponseLine` 只作为边界，不再整块忽略，行内的普通说明文字也参与翻译。文字下拉选项 `.selectList` 同样不再整块忽略；列表、菜单、选项和选中框分别设为边界，保留原节点及事件绑定，让其文字标签独立参与翻译。输入测试须在译文稳定后进行，不能仅在翻译请求尚未完成时判断可用。
 
