@@ -2,6 +2,46 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 
+async function checkMathAcademyCompatibility(page, rule) {
+  assert.equal(rule.transOnly, 'true');
+  assert.equal(rule.scanAll, 'false');
+  assert.equal(rule.autoScan, 'false');
+  const svg = (name, geometry) => `<span><svg role="img" aria-labelledby="reused-title" viewBox="0 0 20 20" width="20" height="20">
+    <title id="reused-title">${name}</title><defs><path id="reused-path" d="${geometry}"/></defs>
+    <use href="#reused-path"/></svg></span>`;
+  await page.setContent(`
+    <div id="stepsFrame"><div class="step">
+      <p>Read ${svg('x squared', 'M1 1L12 12')} in the example.</p>
+      <div class="selectListOptions" hidden><div class="selectListOption">Always increasing</div></div>
+      <div class="questionWidget-explanation" hidden>Here is the explanation.</div>
+    </div></div>
+    <div id="questions">
+      <div class="question" hidden><div class="questionText">
+        <p>Evaluate ${svg('y cubed', 'M2 2L15 15')} now.</p>
+        <div class="freeResponseLine">Enter a number
+          <div class="matheditor-wrapper-answer"><textarea>unchanged</textarea></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="step"><p id="legacy">Legacy lesson text</p></div>`);
+  const before = await page.evaluate(rule => {
+    const spans = [...document.querySelectorAll('span:has(> svg)')];
+    return spans.every(span => span.matches(rule.blockSelector) && !span.matches(rule.keepSelector));
+  }, rule);
+  assert.ok(before, 'Unexpanded SVG references must stay in the original document');
+  const result = await page.evaluate(rule => {
+    const targets = ['.selectListOption', '.questionWidget-explanation', '.freeResponseLine'];
+    return {
+      selected: targets.every(selector => document.querySelector(selector).matches(rule.selector)),
+      legacySelected: document.querySelector('#legacy').matches(rule.selector),
+      nativeSvgProtected: [...document.querySelectorAll('span:has(> svg)')].every(el =>
+        el.matches(rule.ignoreSelector) && el.matches(rule.blockSelector)),
+      editorProtected: document.querySelector('textarea').matches(rule.ignoreSelector),
+    };
+  }, rule);
+  assert.deepEqual(result, {selected: true, legacySelected: true, nativeSvgProtected: true, editorProtected: true});
+}
+
 async function checkColab(page, rule) {
   assert.ok(rule?.enabled, 'Colab must have an enabled subscription rule');
   assert.equal(rule.autoScan, 'false');
@@ -150,6 +190,7 @@ async function checkColab(page, rule) {
       document.querySelector('.choiceLetter').matches(rule.ignoreSelector)
     ], math);
     assert.ok(flags.every(Boolean), 'Quiz text or protected controls no longer match their rules');
+    await checkMathAcademyCompatibility(page, math);
     await checkColab(page, rules.find(rule => rule.pattern === 'colab.research.google.com'));
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error.message);process.exitCode=1;});
