@@ -55,6 +55,11 @@ async function checkColab(page, rule) {
   const rules = JSON.parse(fs.readFileSync('kiss-rules_v2.json', 'utf8').replace(/^\uFEFF/, ''));
   const patterns = rules.map(r => r.pattern);
   assert.equal(new Set(patterns).size, patterns.length);
+  for (const rule of rules) {
+    for (const key of ['transOpen', 'autoScan']) {
+      assert.ok(['false', '*'].includes(rule[key]), `${rule.pattern} must not override the global manual setting for ${key}`);
+    }
+  }
   const math = rules.find(r => r.enabled && r.pattern === new URL('https://www.mathacademy.com/quiz').hostname);
   assert.ok(math && rules.some(r => r.enabled && r.pattern === 'hyperskill.org'));
   const browser = await chromium.launch({headless:true, executablePath: process.env.CHROME_EXECUTABLE});
