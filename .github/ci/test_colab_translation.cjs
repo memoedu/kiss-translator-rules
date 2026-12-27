@@ -208,6 +208,10 @@ async function checkPhysicsMath(browser, rule) {
   const body = `<!doctype html><html lang="en"><body>
     <div class="lesson-content-container"><p id="prose">Read the determinant ${formula} and express the charge.</p>
     <p id="nested"><em>Read the rule ${formula} and use the equation.</em></p></div>
+    <div class="lesson-content-container"><div id="inline-controls">Read the physical quantity ${formula} and fill in
+      <span><span><input id="inline-value" value=""></span></span> and select the unit
+      <span><span aria-hidden="true">Measurement label</span><button id="unit"><span class="lesson-content-container">Read the unit</span></button></span>.
+      Read the equation <span><span data-equation-input-sizing="expected-answer"><span aria-hidden="true">measuring</span><math-field id="equation"></math-field></span></span>.</div></div>
     <div class="question-content"><p id="question">Read the question ${formula} and calculate the charge.</p>
     <p id="control">Read the answer instructions <span><input id="coefficient" value="2.5"></span></p></div>
     <p id="unrelated">Read the unrelated navigation text.</p><button id="submit">Submit Answer</button><footer>Read the footer.</footer>
@@ -216,18 +220,24 @@ async function checkPhysicsMath(browser, rule) {
     ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
   try {
     await page.goto(url);
-    await page.evaluate(() => { window.originalPhysicsNodes = [...document.querySelectorAll('.katex, #coefficient')]; });
+    await page.evaluate(() => { window.originalPhysicsNodes = [...document.querySelectorAll('.katex, #coefficient, #inline-value, #unit, #equation')]; });
     await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }]);
-    for (const selector of ['#prose', '#nested', '#question', '#control']) {
-      await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 }).catch(async error => {
+    for (const selector of ['#prose', '#nested', '#question', '#control', '#inline-controls']) {
+      await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).first().waitFor({ timeout: 12000 }).catch(async error => {
         console.error(`${selector}: ${await page.locator(selector).innerText()}\nRequests: ${JSON.stringify(await page.evaluate(() => window.fixtureRequests))}`);
         throw error;
       });
     }
-    assert.equal(await page.locator('.katex:visible').count(), 3);
+    assert.equal(await page.locator('.katex:visible').count(), 4);
     assert.ok(await page.evaluate(() => window.originalPhysicsNodes.every(node => node.isConnected && !node.closest('kiss-translator'))));
     assert.ok((await page.evaluate(() => window.fixtureRequests)).every(text => !/\{\{\d+\}\}|0\.0000025/.test(text)));
     assert.equal(await page.locator('#unrelated kiss-translator, footer kiss-translator, #submit kiss-translator').count(), 0);
+    assert.ok(!(await page.locator('#inline-controls').innerText()).includes('Read the physical quantity'));
+    assert.ok(!(await page.locator('#inline-controls').innerText()).includes('Read the equation'));
+    assert.equal(await page.locator('#equation kiss-translator').count(), 0);
+    await page.locator('#unit').click();
+    await page.locator('#inline-value').fill('9.8');
+    assert.equal(await page.locator('#inline-value').inputValue(), '9.8');
     await page.locator('#coefficient').fill('3.5');
     assert.equal(await page.locator('#coefficient').inputValue(), '3.5');
     assert.equal(await page.locator('#submit').isEnabled(), true);
