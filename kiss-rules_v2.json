@@ -846,7 +846,7 @@
     "keepSelector": "code, cite, a:has(code)",
     "blockSelector": "span:has(button, input, textarea, select, math-field, [contenteditable='true'], [data-equation-input-sizing]), div:has(> input, > textarea, > select, > math-field, > [contenteditable='true']), button, input, textarea, select, [contenteditable='true'], math-field, .mq-editable-field, [data-equation-input-sizing], .katex, .math, .MathJax, mjx-container, math, :is(em, i, b, strong, span, a):has(:is(.katex, .math, .MathJax, mjx-container, math))",
     "rootsSelector": "body",
-    "ignoreSelector": "footer, pre, mark, nav, .katex, .math, .MathJax, mjx-container, math, input, textarea, select, [contenteditable='true'], math-field, .mq-editable-field, [data-equation-input-sizing], [aria-hidden='true'], svg, img, canvas, button:not(:has(.lesson-content-container))",
+    "ignoreSelector": "footer, pre, mark, nav, .katex, .math, .MathJax, mjx-container, math, input, textarea, select, [contenteditable='true'], math-field, .mq-editable-field, [data-equation-input-sizing], [aria-hidden='true'], svg, img, canvas, button.col-start-1.row-start-1, button:not(:has(.lesson-content-container))",
     "terms": "",
     "aiTerms": "",
     "termsStyle": "font-weight: bold;",
