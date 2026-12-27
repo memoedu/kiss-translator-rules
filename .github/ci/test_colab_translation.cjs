@@ -201,6 +201,41 @@ async function checkInlineMath(browser, rule) {
   await page.close();
 }
 
+async function checkPhysicsMath(browser, rule) {
+  const page = await browser.newPage();
+  const url = 'https://physicsgraph.com/question-types/scientific-notation';
+  const formula = '<span class="katex"><span class="katex-mathml"><math><semantics><mn>0.0000025</mn><annotation encoding="application/x-tex">q=0.0000025</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">0.0000025 C</span></span>';
+  const body = `<!doctype html><html lang="en"><body>
+    <div class="lesson-content-container"><p id="prose">Read the determinant ${formula} and express the charge.</p>
+    <p id="nested"><em>Read the rule ${formula} and use the equation.</em></p></div>
+    <div class="question-content"><p id="question">Read the question ${formula} and calculate the charge.</p>
+    <p id="control">Read the answer instructions <span><input id="coefficient" value="2.5"></span></p></div>
+    <p id="unrelated">Read the unrelated navigation text.</p><button id="submit">Submit Answer</button><footer>Read the footer.</footer>
+    </body></html>`;
+  await page.route('**/*', route => route.request().url() === url
+    ? route.fulfill({ contentType: 'text/html', body }) : route.abort());
+  try {
+    await page.goto(url);
+    await page.evaluate(() => { window.originalPhysicsNodes = [...document.querySelectorAll('.katex, #coefficient')]; });
+    await startKiss(page, [{ ...rule, apiSlug: 'Google', fromLang: 'en', transOpen: 'true' }]);
+    for (const selector of ['#prose', '#nested', '#question', '#control']) {
+      await page.locator(selector + ' .kiss-translator-inner').filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 }).catch(async error => {
+        console.error(`${selector}: ${await page.locator(selector).innerText()}\nRequests: ${JSON.stringify(await page.evaluate(() => window.fixtureRequests))}`);
+        throw error;
+      });
+    }
+    assert.equal(await page.locator('.katex:visible').count(), 3);
+    assert.ok(await page.evaluate(() => window.originalPhysicsNodes.every(node => node.isConnected && !node.closest('kiss-translator'))));
+    assert.ok((await page.evaluate(() => window.fixtureRequests)).every(text => !/\{\{\d+\}\}|0\.0000025/.test(text)));
+    assert.equal(await page.locator('#unrelated kiss-translator, footer kiss-translator, #submit kiss-translator').count(), 0);
+    await page.locator('#coefficient').fill('3.5');
+    assert.equal(await page.locator('#coefficient').inputValue(), '3.5');
+    assert.equal(await page.locator('#submit').isEnabled(), true);
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkJupyter(browser, rule) {
   assert.ok(rule?.enabled && rule.transOpen === '*', 'Parent and child must inherit the same translation switch');
   const page = await browser.newPage();
@@ -316,6 +351,8 @@ async function run() {
     console.log('Embedded Jupyter instructions, help and new text translated with protected code and output.');
     await checkInlineMath(browser, rules.find(rule => rule.enabled && rule.pattern === 'www.mathacademy.com'));
     console.log('Inline MathJax stays with its sentence. Display math and answer controls are unchanged.');
+    await checkPhysicsMath(browser, rules.find(rule => rule.enabled && rule.pattern === 'physicsgraph.com'));
+    console.log('PhysicsGraph KaTeX stays native with translated text and editable controls.');
     for (const pattern of ['www.mathacademy.com', 'hyperskill.org']) {
       await checkManualTranslation(browser, rules.find(rule => rule.enabled && rule.pattern === pattern));
       console.log(`${pattern}: startup, manual translation, disable, dynamic content and reload verified.`);
