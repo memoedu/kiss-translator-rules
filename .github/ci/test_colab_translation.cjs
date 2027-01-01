@@ -86,7 +86,7 @@ async function checkManualTranslation(browser, rule) {
   const page = await browser.newPage();
   const url = `https://${rule.pattern}/lesson`;
   const body = `<!doctype html><html lang="en"><body>
-    <div id="steps"><div class="step"><p id="prose">Read the lesson instructions.</p></div></div>
+    <div id="steps"><div class="step" id="initial-step"><p id="prose">Read the lesson instructions.</p></div></div>
     <div id="unmatched">Unmatched plain text outside the lesson.</div>
   </body></html>`;
   await page.route('**/*', route => route.request().url() === url
@@ -112,11 +112,29 @@ async function checkManualTranslation(browser, rule) {
     await toggle();
     const translation = page.locator('#prose .kiss-translator-inner');
     await translation.filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+    if (rule.pattern === 'www.mathacademy.com') {
+      await page.evaluate(() => {
+        document.querySelector('#steps').insertAdjacentHTML('beforeend', `
+          <div class="step"><h3 id="late-heading">Read the new topic heading.</h3>
+            <div id="late-body">Read the newly mounted explanation.</div>
+            <input id="late-answer" value="original answer">
+          </div>`);
+        document.body.insertAdjacentHTML('beforeend', '<p id="late-navigation">Unmatched plain text outside the lesson.</p>');
+      });
+      for (const selector of ['#late-heading', '#late-body']) {
+        await page.locator(`${selector} .kiss-translator-inner`).filter({ hasText: '请阅读' }).waitFor({ timeout: 12000 });
+        assert.ok(!(await page.locator(selector).innerText()).includes('Read the'));
+      }
+      assert.equal(await page.locator('#late-navigation kiss-translator').count(), 0);
+      assert.equal(await page.locator('#late-answer').inputValue(), 'original answer');
+      await page.locator('#late-answer').fill('editable answer');
+      assert.equal(await page.locator('#late-answer').inputValue(), 'editable answer');
+    }
     assert.ok((await page.evaluate(() => window.fixtureRequests)).every(text => !text.includes('Unmatched plain text')));
     await toggle();
     await translation.waitFor({ state: 'detached', timeout: 8000 });
     const count = await page.evaluate(() => window.fixtureRequests.length);
-    await page.locator('.step').evaluate(el => el.insertAdjacentHTML('beforeend', '<p>Read the next lesson.</p>'));
+    await page.locator('#initial-step').evaluate(el => el.insertAdjacentHTML('beforeend', '<p>Read the next lesson.</p>'));
     await assertIdle(count);
     await page.reload();
     await install();

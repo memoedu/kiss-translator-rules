@@ -5,7 +5,7 @@ const {chromium} = require('playwright-core');
 async function checkMathAcademyCompatibility(page, rule) {
   assert.equal(rule.transOnly, 'true');
   assert.equal(rule.scanAll, 'false');
-  assert.equal(rule.autoScan, 'false');
+  assert.equal(rule.autoScan, 'true');
   const svg = (name, geometry) => `<span><svg role="img" aria-labelledby="reused-title" viewBox="0 0 20 20" width="20" height="20">
     <title id="reused-title">${name}</title><defs><path id="reused-path" d="${geometry}"/></defs>
     <use href="#reused-path"/></svg></span>`;
@@ -96,8 +96,11 @@ async function checkColab(page, rule) {
   const patterns = rules.map(r => r.pattern);
   assert.equal(new Set(patterns).size, patterns.length);
   for (const rule of rules) {
-    for (const key of ['transOpen', 'autoScan']) {
-      assert.ok(['false', '*'].includes(rule[key]), `${rule.pattern} must not override the global manual setting for ${key}`);
+    assert.ok(['false', '*'].includes(rule.transOpen), `${rule.pattern} must not override manual translation`);
+    if (rule.pattern === 'www.mathacademy.com') {
+      assert.equal(rule.autoScan, 'true');
+    } else {
+      assert.ok(['false', '*'].includes(rule.autoScan), `${rule.pattern} must not override the global scan setting`);
     }
   }
   const math = rules.find(r => r.enabled && r.pattern === new URL('https://www.mathacademy.com/quiz').hostname);
